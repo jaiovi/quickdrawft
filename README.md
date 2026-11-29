@@ -1,42 +1,52 @@
-# 2D Animation Lineart Colorizer (F13 Espresso Multi-Agent Studio)
+# Jaiovi QuickDrawFt
 
-A general-purpose, zero-dependency Node.js multi-agent web studio that takes any **2D character color reference sheet** and **rough lineart frame**, combines them into a single reference board for the **F13 Espresso API**, and outputs **pure 2D flat-color transparent vector SVGs & PNGs** at any configurable resolution (default `1920×1080`) ready for animation compositing.
+**Multi-agent 2D animation lineart colorizer & compositing studio** — built by **Jesus Sebastian JAIME OVIEDO** for the Big Berlin Hack.
 
----
+- **Track**: **F13**
+- **Partner Technologies**: **Google DeepMind (Gemini)** · **Gradium (Voice)** · **Aikido (Security)**
+- **Side Challenges**: **Best use of Gemini** · **Best use of voice with Gradium** · **Most Secure Build**
 
-## Features
-
-- **Pure 2D Vector Output Only**: Never requests or displays realistic/3D photos (`photo: false` always). Exports clean flat-color 2D SVGs and transparent 2D PNGs rendered directly from the 2D SVG.
-- **Single-Image Board Compositor (`src/compositor.js`)**: Automatically stitches your **Color Sheet + Lineart Frame** (plus optional Style Guides) into one reference PNG to work cleanly within Espresso's 1-image-per-request limit.
-- **Scene & Detail Guidance (Two Ways)**:
-  1. General manual fields for **Scene Action** and **Key Details / Eyes / Props** (no extra API keys needed).
-  2. Optional **Vision Scene Analyst** (`GEMINI_API_KEY` or `OPENAI_API_KEY`) that inspects your uploaded images and auto-fills scene actions, eye shapes/pupils, face markings, and small props before calling Espresso.
-- **Configurable Resolution & Framing (`src/svg-utils.js`)**:
-  - Set any `Width × Height` (presets for `1920×1080`, `2560×1440`, `3840×2160`, `1080×1080`, `1080×1920`, or custom).
-  - Exports both **Proportionally Framed (`W × H` transparent canvas, no stretching)** and **Tight-Cropped Bounds** as 2D SVG and transparent 2D PNG.
-- **White General-Purpose Studio UI**: Drag-and-drop any project images, preview the combined board + generated prompt, check alignment with **Overlay Lineart (Multiply)**, and inspect extracted color swatches & `<g>` layers.
+Turn any rough 2D animation lineart frame + character color reference sheet into **pure 2D flat-color, transparent-background vector SVGs and PNGs** at any configurable resolution (default `1920×1080`) ready to drop straight into animation compositing (After Effects, Toon Boom Harmony, Blender, DaVinci, Premiere).
 
 ---
 
-## Setup & API Keys
+## 4-Technology Multi-Agent Architecture
 
-Requires **Node.js 20+** on macOS (uses built-in Swift/AppKit for zero-dependency image stitching).
+1. **Google DeepMind (Gemini Vision — `src/vision-analyst.js`)**
+   - Dynamically auto-discovers available multimodal Flash models on your API key via `GET /v1beta/models` (e.g., `gemini-2.0-flash`, `gemini-2.0-flash-lite`, `gemini-flash-latest`, `gemini-1.5-flash`) — never breaks on unavailable model IDs.
+   - Inspects uploaded Color Reference Sheet + Rough Lineart (+ optional Style Guides) together to extract exact scene actions, poses, eye shapes/pupils, face markings, and small props into structured JSON.
+2. **Gradium Voice (`src/gradium-client.js`)**
+   - **Voice Scene Director (STT)**: Click **Mic (Gradium)** to dictate what is happening in the scene (English, Spanish, German, French, or Portuguese via `POST https://api.gradium.ai/api/speech/asr`).
+   - **Voice QA Readout (TTS)**: Click **Speak QA (Gradium)** on any result to hear a spoken compositing QA summary (`POST https://api.gradium.ai/api/speech/tts`).
+3. **F13 Espresso (`src/compositor.js`, `src/espresso-client.js`, `src/svg-utils.js`)**
+   - Automatically stitches Color Sheet + Target Lineart (+ optional Style Guides) into **one single reference board PNG** (respecting Espresso's 1-image-per-request limit).
+   - Requests **pure 2D vector SVG only** (`photo: false`, zero realistic 3D/clay artifacts), with 300s timeout and FIFO rate-limiting (`< 2 req/s`).
+   - Frames the lossless 2D SVG proportionally to **any configurable resolution** (`1920×1080`, `2560×1440`, `3840×2160`, `1080×1080`, `1080×1920`, or custom `W × H`) alongside **tight-cropped bounds**, downloadable as both **2D SVG** and **transparent 2D PNG**.
+4. **Aikido Security Hardening (`src/security.js`)**
+   - **Zero third-party npm dependencies** (zero supply-chain CVEs for Aikido's repository scan).
+   - **Strict SVG XSS Sanitizer**: strips `<script>`, `<foreignObject>`, `<iframe>`, `on*=` event handlers, and external `http(s):` / `javascript:` URIs before saving or rendering any generated SVG.
+   - **Magic-Byte Upload Validation**: verifies PNG/JPEG/WebP file signatures server-side before compositing.
+   - **HTTP Security Headers & Path Confinement**: strict CSP, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, and confined file serving.
 
-### 1. Set your F13 Espresso API Key
-Keys are valid for 48 hours and stay server-side only.
+---
 
-- **Via `.env` (recommended)**:
-  ```bash
-  cp .env.example .env
-  ```
-  Add `ESPRESSO_API_KEY=your_key_here` (and optionally `GEMINI_API_KEY` or `OPENAI_API_KEY` for Vision auto-describe).
-- **Or via terminal**:
-  ```bash
-  export ESPRESSO_API_KEY="your_key_here"
-  ```
-- **Or in the Web UI**: paste your key in the top bar and click **Set & Verify**.
+## Quick Start
 
-### 2. Run the Server
+Requires **Node.js 20+** on macOS (uses built-in Swift/AppKit for zero-dependency image compositing).
+
+### 1. Configure API Keys
+Copy `.env.example` to `.env` (`.env` is in `.gitignore` and never committed):
+```bash
+cp .env.example .env
+```
+Add your keys in `.env` (or paste them inside the Web UI):
+```env
+ESPRESSO_API_KEY=your_f13_espresso_key
+GEMINI_API_KEY=your_google_gemini_key
+GRADIUM_API_KEY=your_gradium_api_key
+```
+
+### 2. Run the Studio
 ```bash
 npm start
 ```
@@ -46,12 +56,3 @@ Open **http://localhost:3000**.
 ```bash
 npm test
 ```
-
----
-
-## Multi-Agent Pipeline
-
-1. **`vision-scene-analyst`** — Optional Gemini/OpenAI vision pass (or user scene/detail inputs) identifying actions, eyes/pupils, and small props.
-2. **`reference-compositor`** — Stitches Color Sheet + Lineart (+ optional Style Guides) into 1 labeled board PNG.
-3. **`prompt-architect`** — Builds a strict 2D flat-color compositing prompt emphasizing scene actions, eye details, props, and transparent background.
-4. **`espresso-worker` + `compositing-qa`** — Calls Espresso (`300s` timeout, rate-limited `< 2 req/s`, `photo: false`), frames the returned 2D SVG proportionally to your configured `W × H` + tight-cropped bounds, and saves outputs to `outputs/`.

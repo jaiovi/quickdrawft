@@ -66,6 +66,7 @@ function maskKey(key) {
 let runtimeApiKey = process.env.ESPRESSO_API_KEY || "";
 let runtimeGeminiKey = process.env.GEMINI_API_KEY || "";
 let runtimeOpenAiKey = process.env.OPENAI_API_KEY || "";
+let runtimeGradiumKey = process.env.GRADIUM_API_KEY || "";
 
 export function getApiKey() {
   return runtimeApiKey || process.env.ESPRESSO_API_KEY || "";
@@ -97,10 +98,22 @@ export function setVisionKey(provider, key, { persist = false } = {}) {
   }
 }
 
+export function getGradiumKey() {
+  return runtimeGradiumKey || process.env.GRADIUM_API_KEY || "";
+}
+
+export function setGradiumKey(key, { persist = false } = {}) {
+  const cleaned = String(key ?? "").trim();
+  runtimeGradiumKey = cleaned;
+  process.env.GRADIUM_API_KEY = cleaned;
+  if (persist) persistEnvVar("GRADIUM_API_KEY", cleaned);
+}
+
 export function getConfig() {
   const espressoKey = getApiKey();
   const geminiKey = getVisionKey("gemini");
   const openaiKey = getVisionKey("openai");
+  const gradiumKey = getGradiumKey();
   return {
     baseUrl: (process.env.ESPRESSO_BASE_URL || DEFAULT_BASE_URL).replace(/\/+$/, ""),
     model: process.env.ESPRESSO_MODEL || DEFAULT_MODEL,
@@ -112,6 +125,16 @@ export function getConfig() {
     vision: {
       gemini: { configured: Boolean(geminiKey), maskedKey: maskKey(geminiKey) },
       openai: { configured: Boolean(openaiKey), maskedKey: maskKey(openaiKey) },
+    },
+    gradium: {
+      configured: Boolean(gradiumKey),
+      maskedKey: maskKey(gradiumKey),
+    },
+    security: {
+      aikidoHardened: true,
+      svgSanitizer: true,
+      magicByteUploadValidation: true,
+      zeroThirdPartyDeps: true,
     },
   };
 }

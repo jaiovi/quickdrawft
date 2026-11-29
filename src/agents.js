@@ -1,12 +1,13 @@
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
-import { OUTPUTS_DIR, MAX_PROMPT_CHARS } from "./config.js";
+import { OUTPUTS_DIR, MAX_PROMPT_CHARS, getVisionKey } from "./config.js";
 import { loadAssetAsDataUri } from "./knowledge.js";
 import { callEspresso, EspressoApiError } from "./espresso-client.js";
 import { buildCompositeReferenceBoard } from "./compositor.js";
 import { frameSvgToResolution, parseSvgMetrics } from "./svg-utils.js";
 import { analyzeSceneWithVision } from "./vision-analyst.js";
+import { sanitizeSvg } from "./security.js";
 
 function ensureOutputsDir() {
   if (!fs.existsSync(OUTPUTS_DIR)) {
@@ -106,7 +107,7 @@ export function buildAutoPrompt({
  * Agent 4: 2D Compositing QA Critic
  * Inspects pure 2D SVG quality, transparency, semantic layers, color palette, and target resolution framing.
  */
-function runCompositingQA({ task, rawSvg, framed }) {
+function runCompositingQA({ task, rawSvg, framed, sanitized }) {
   const metrics = parseSvgMetrics(rawSvg);
   const checks = [];
 
@@ -121,8 +122,16 @@ function runCompositingQA({ task, rawSvg, framed }) {
   });
 
   checks.push({
-    name: "Pure 2D vector SVG (no realistic photo)",
+    name: "Aikido Security SVG Sanitizer",
     status: metrics.isValidEnvelope && !metrics.hasScript ? "pass" : "fail",
+    detail: sanitized?.wasModified
+      ? `Stripped unsafe SVG constructs (${sanitized.removedThreats.join(", ")})`
+      : "Verified clean SVG (no scripts, event handlers, or external URLs)",
+  });
+
+  checks.push({
+    name: "Pure 2D vector SVG (no realistic photo)",
+    status: metrics.isValidEnvelope ? "pass" : "fail",
     detail: metrics.isValidEnvelope
       ? `${(metrics.byteSize / 1024).toFixed(1)} KB flat 2D SVG, transparent background`
       : "Invalid SVG envelope",
@@ -196,7 +205,13 @@ export async function runMultiAgentPipeline(input, onEvent = () => {}) {
 
   const mode = input.mode || "combined-colorize";
   const autoPrompt = input.autoPrompt !== false;
-  const useVisionAutoDescribe = Boolean(input.useVisionAutoDescribe);
+  const hasAnyVisionKey = Boolean(getVisionKey("gemini") || getVisionKey("openai"));
+  const useVisionAutoDescribe =
+    input.useVisionAutoDescribe === true ||
+    (input.useVisionAutoDescribe !== false &&
+      hasAnyVisionKey &&
+      !String(input.sceneAction || "").trim() &&
+      !String(input.keyDetails || "").trim());
   const visionProvider = input.visionProvider || "auto";
 
   const colorRefInput = input.customColorRef || input.colorRef || "";
@@ -240,6 +255,7 @@ export async function runMultiAgentPipeline(input, onEvent = () => {}) {
     try {
       const analysis = await analyzeSceneWithVision({
         provider: visionProvider,
+        modelOverride: input.visionModelOverride || "",
         images: imgsForVision,
       });
       if (!sceneAction) sceneAction = analysis.sceneAction;
@@ -425,7 +441,10 @@ export async function runMultiAgentPipeline(input, onEvent = () => {}) {
         images: [imageToSend],
       });
 
-      const framed = frameSvgToResolution(result.svg, {
+      const sanitized = sanitizeSvg(result.svg);
+      const cleanSvg = sanitized.svg;
+
+      const framed = frameSvgToResolution(cleanSvg, {
         width: targetWidth,
         height: targetHeight,
         paddingPct,
@@ -435,9 +454,9 @@ export async function runMultiAgentPipeline(input, onEvent = () => {}) {
         agent: "espresso-worker",
         taskId: task.id,
         status: "done",
-        message: `Received 2D SVG (${(Buffer.byteLength(result.svg, "utf8") / 1024).toFixed(1)} KB) in ${(
+        message: `Received 2D SVG (${(Buffer.byteLength(cleanSvg, "utf8") / 1024).toFixed(1)} KB) in ${(
           result.latencyMs / 1000
-        ).toFixed(1)}s. Framed proportionally to ${framed.width}×${framed.height}.`,
+        ).toFixed(1)}s. Sanitized & framed proportionally to ${framed.width}×${framed.height}.`,
         data: {
           latencyMs: result.latencyMs,
           framedResolution: `${framed.width}x${framed.height}`,
@@ -445,8 +464,8 @@ export async function runMultiAgentPipeline(input, onEvent = () => {}) {
         },
       });
 
-      const qa = runCompositingQA({ task, rawSvg: result.svg, framed });
-      const saved = persistSvgArtifacts({ runId, task, rawSvg: result.svg, framed });
+      const qa = runCompositingQA({ task, rawSvg: cleanSvg, framed, sanitized });
+      const saved = persistSvgArtifacts({ runId, task, rawSvg: cleanSvg, framed });
 
       onEvent("agent_step", {
         agent: "compositing-qa",
@@ -472,7 +491,7 @@ export async function runMultiAgentPipeline(input, onEvent = () => {}) {
           sourceHeight: Math.round(framed.sourceViewBox.height),
         },
         framedSvg: framed.svg,
-        tightSvg: result.svg,
+        tightSvg: cleanSvg,
         saved,
         qa,
       };

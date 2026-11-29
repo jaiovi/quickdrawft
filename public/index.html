@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>2D Animation Lineart Colorizer — F13 Espresso Multi-Agent Studio</title>
+  <title>Jaiovi QuickDrawFt — 2D Animation Lineart Colorizer (F13 Espresso × Google Gemini)</title>
   <style>
     :root {
       --bg: #f8fafc;
@@ -401,19 +401,22 @@
 <body>
   <header>
     <div class="brand">
-      <div class="logo">2D</div>
+      <div class="logo">QD</div>
       <div>
-        <h1>2D Animation Lineart Colorizer</h1>
-        <div class="subtitle">Pure 2D Flat Vector SVG &amp; Transparent PNG for Compositing · F13 Espresso Multi-Agent</div>
+        <h1>Jaiovi QuickDrawFt</h1>
+        <div class="subtitle">Multi-Agent 2D Animation Studio · F13 Espresso · Google Gemini · Gradium Voice · Aikido Shield</div>
       </div>
     </div>
 
     <div class="toolbar">
       <button id="loadSampleBtn" class="accent small" style="display:none">Load Local Sample</button>
-      <span id="keyStatus" class="pill warn">Checking key...</span>
-      <input id="apiKeyInput" type="password" placeholder="F13 ESPRESSO_API_KEY..." style="width:195px" />
+      <span id="keyStatus" class="pill warn">Espresso...</span>
+      <span id="geminiStatus" class="pill">Gemini: Optional</span>
+      <span id="gradiumStatus" class="pill">Gradium: Optional</span>
+      <span class="pill ok" title="Zero npm deps · SVG XSS Sanitizer · Magic-Byte Upload Guard · Strict CSP">Aikido Shield</span>
+      <input id="apiKeyInput" type="password" placeholder="F13 ESPRESSO_API_KEY..." style="width:175px" />
       <label class="inline"><input id="persistKey" type="checkbox" checked /> .env</label>
-      <button id="saveKeyBtn" class="small">Set &amp; Verify</button>
+      <button id="saveKeyBtn" class="small">Set</button>
     </div>
   </header>
 
@@ -472,7 +475,10 @@
       <div class="card">
         <h2>
           2. Scene &amp; Key Details (Eyes, Props, Actions)
-          <button id="visionAnalyzeBtn" class="accent small" title="Uses optional Gemini or OpenAI Vision key">Auto-Describe (Vision AI)</button>
+          <div style="display:flex;gap:6px">
+            <button id="voiceDictateBtn" class="small" title="Speak scene direction using Gradium Speech-to-Text (EN/ES/DE/FR/PT)">Mic (Gradium)</button>
+            <button id="visionAnalyzeBtn" class="accent small" title="Auto-detect available Google Gemini Vision model to describe scene">Auto-Describe (Gemini)</button>
+          </div>
         </h2>
         <div class="subtitle">
           Describing what happens in the scene — especially <strong>eyes/pupils</strong> and <strong>small held props</strong> (e.g., cocoa pod) — ensures Espresso renders them cleanly in 2D.
@@ -488,18 +494,27 @@
         <input id="styleNotesInput" type="text" style="width:100%" value="Flat 2D cel-shaded vector animation, clean geometric shapes, solid color fills." />
 
         <details style="margin-top:10px">
-          <summary id="visionSummary">Optional: Vision AI Settings (Gemini / OpenAI key for auto-describing scenes)</summary>
+          <summary id="visionSummary">Partner API Keys: Google Gemini (Vision) &amp; Gradium (Voice)</summary>
           <div class="vision-drawer">
             <div class="row" style="margin-top:0">
               <select id="visionProviderSelect">
-                <option value="gemini">Google Gemini (gemini-2.5-flash)</option>
-                <option value="openai">OpenAI (gpt-4o-mini)</option>
+                <option value="gemini">Google Gemini (Auto-detect model)</option>
+                <option value="openai">OpenAI Vision</option>
               </select>
-              <input id="visionKeyInput" type="password" placeholder="Paste Gemini or OpenAI key..." style="flex:1;min-width:140px" />
+              <input id="visionKeyInput" type="password" placeholder="Paste GEMINI_API_KEY..." style="flex:1;min-width:130px" />
               <button id="saveVisionKeyBtn" class="small">Save</button>
             </div>
             <div class="row">
-              <label class="inline"><input id="autoRunVisionCheck" type="checkbox" /> Auto-run Vision before Espresso if scene fields are empty</label>
+              <select id="geminiModelSelect" style="flex:1">
+                <option value="">Gemini Model: Auto-pick fastest available</option>
+              </select>
+            </div>
+            <div class="row">
+              <input id="gradiumKeyInput" type="password" placeholder="Paste GRADIUM_API_KEY (Voice STT/TTS)..." style="flex:1;min-width:160px" />
+              <button id="saveGradiumKeyBtn" class="small">Save Gradium</button>
+            </div>
+            <div class="row">
+              <label class="inline"><input id="autoRunVisionCheck" type="checkbox" /> Auto-run Gemini Vision before Espresso if scene fields are empty</label>
             </div>
             <div id="visionStatusMsg" class="subtitle" style="margin-top:6px"></div>
           </div>
@@ -606,12 +621,36 @@
       }
 
       const v = config.vision || {};
+      const geminiPill = $("geminiStatus");
+      if (v.gemini?.configured) {
+        geminiPill.className = "pill ok";
+        geminiPill.textContent = `Gemini Ready (${v.gemini.maskedKey})`;
+        $("autoRunVisionCheck").checked = true;
+      } else if (v.openai?.configured) {
+        geminiPill.className = "pill ok";
+        geminiPill.textContent = `OpenAI Vision (${v.openai.maskedKey})`;
+      } else {
+        geminiPill.className = "pill";
+        geminiPill.textContent = "Gemini: Optional";
+      }
+
+      const g = config.gradium || {};
+      const gradiumPill = $("gradiumStatus");
+      if (g.configured) {
+        gradiumPill.className = "pill ok";
+        gradiumPill.textContent = `Gradium Ready (${g.maskedKey})`;
+      } else {
+        gradiumPill.className = "pill";
+        gradiumPill.textContent = "Gradium: Optional";
+      }
+
       const active = [];
       if (v.gemini?.configured) active.push(`Gemini (${v.gemini.maskedKey})`);
       if (v.openai?.configured) active.push(`OpenAI (${v.openai.maskedKey})`);
+      if (g.configured) active.push(`Gradium (${g.maskedKey})`);
       $("visionStatusMsg").textContent = active.length
-        ? `Vision configured: ${active.join(" · ")}`
-        : "Optional: no Vision key set yet (manual scene fields work without any extra key).";
+        ? `Partner keys ready: ${active.join(" · ")}`
+        : "Add Google Gemini (Vision) and/or Gradium (Voice) keys here or in .env.";
     }
 
     function readFileAsDataUri(file) {
@@ -731,6 +770,7 @@
         paddingPct: Number($("paddingPct").value) || 0,
         useVisionAutoDescribe: $("autoRunVisionCheck").checked,
         visionProvider: $("visionProviderSelect").value,
+        visionModelOverride: $("geminiModelSelect").value || "",
         autoPrompt: true,
       };
     }
@@ -814,6 +854,22 @@
       }
     };
 
+    async function refreshGeminiModels() {
+      const sel = $("geminiModelSelect");
+      try {
+        const res = await fetch("/api/gemini-models");
+        const data = await res.json();
+        if (!data.ok || !Array.isArray(data.models) || data.models.length === 0) return;
+        sel.innerHTML = `<option value="">Gemini Model: Auto (${escapeHtml(data.models[0])})</option>`;
+        data.models.forEach((m) => {
+          const opt = document.createElement("option");
+          opt.value = m;
+          opt.textContent = m;
+          sel.appendChild(opt);
+        });
+      } catch {}
+    }
+
     $("saveVisionKeyBtn").onclick = async () => {
       const apiKey = $("visionKeyInput").value.trim();
       const provider = $("visionProviderSelect").value;
@@ -821,12 +877,126 @@
       const res = await fetch("/api/vision-key", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ provider, apiKey, persist: $("persistKey").checked }),
+        body: JSON.stringify({ provider, apiKey, persist: $("persistKey").checked, verify: true }),
       });
       const data = await res.json();
       if (!res.ok) return alert(data.error || "Failed");
       $("visionKeyInput").value = "";
       updateKeyPill(data.config);
+      if (provider === "gemini") {
+        await refreshGeminiModels();
+        if (data.verification?.ok) {
+          appendStep({
+            agent: "gemini-vision",
+            status: "done",
+            message: `Gemini key verified! Auto-selected model: ${data.verification.recommendedModel || "flash"}.`,
+          });
+        } else if (data.verification?.error) {
+          alert(`Gemini verification warning: ${data.verification.error}`);
+        }
+      }
+    };
+
+    $("saveGradiumKeyBtn").onclick = async () => {
+      const apiKey = $("gradiumKeyInput").value.trim();
+      if (!apiKey) return alert("Paste your GRADIUM_API_KEY first.");
+      const res = await fetch("/api/gradium-key", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ apiKey, persist: $("persistKey").checked }),
+      });
+      const data = await res.json();
+      if (!res.ok) return alert(data.error || "Failed");
+      $("gradiumKeyInput").value = "";
+      updateKeyPill(data.config);
+    };
+
+    // Zero-dependency browser WAV recorder for Gradium Speech-to-Text
+    let voiceRec = null;
+
+    function encodeMonoWav(floatSamples, sampleRate) {
+      const buffer = new ArrayBuffer(44 + floatSamples.length * 2);
+      const view = new DataView(buffer);
+      const writeStr = (offset, s) => { for (let i = 0; i < s.length; i++) view.setUint8(offset + i, s.charCodeAt(i)); };
+      writeStr(0, "RIFF");
+      view.setUint32(4, 36 + floatSamples.length * 2, true);
+      writeStr(8, "WAVE");
+      writeStr(12, "fmt ");
+      view.setUint32(16, 16, true);
+      view.setUint16(20, 1, true);
+      view.setUint16(22, 1, true);
+      view.setUint32(24, sampleRate, true);
+      view.setUint32(28, sampleRate * 2, true);
+      view.setUint16(32, 2, true);
+      view.setUint16(34, 16, true);
+      writeStr(36, "data");
+      view.setUint32(40, floatSamples.length * 2, true);
+      let off = 44;
+      for (let i = 0; i < floatSamples.length; i++) {
+        const s = Math.max(-1, Math.min(1, floatSamples[i]));
+        view.setInt16(off, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+        off += 2;
+      }
+      return new Blob([buffer], { type: "audio/wav" });
+    }
+
+    $("voiceDictateBtn").onclick = async () => {
+      const btn = $("voiceDictateBtn");
+      if (voiceRec) {
+        const { stream, ctx, processor, chunks, sampleRate } = voiceRec;
+        voiceRec = null;
+        processor.disconnect();
+        stream.getTracks().forEach((t) => t.stop());
+        await ctx.close();
+        btn.textContent = "Transcribing...";
+        btn.disabled = true;
+        try {
+          const totalLen = chunks.reduce((a, b) => a + b.length, 0);
+          const merged = new Float32Array(totalLen);
+          let pos = 0;
+          for (const c of chunks) { merged.set(c, pos); pos += c.length; }
+          const wavBlob = encodeMonoWav(merged, sampleRate);
+          const res = await fetch("/api/voice/transcribe?language=any", {
+            method: "POST",
+            headers: { "Content-Type": "audio/wav" },
+            body: wavBlob,
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || "Gradium transcription failed");
+          if (data.transcript) {
+            const cur = $("sceneActionInput").value.trim();
+            $("sceneActionInput").value = cur ? `${cur} ${data.transcript}` : data.transcript;
+            appendStep({
+              agent: "gradium-voice",
+              status: "done",
+              message: `Transcribed voice scene direction (${data.latencyMs}ms): "${data.transcript}"`,
+            });
+          }
+        } catch (err) {
+          alert(err.message);
+        } finally {
+          btn.disabled = false;
+          btn.textContent = "Mic (Gradium)";
+        }
+        return;
+      }
+
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        const ctx = new AudioContext({ sampleRate: 16000 });
+        const src = ctx.createMediaStreamSource(stream);
+        const processor = ctx.createScriptProcessor(4096, 1, 1);
+        const chunks = [];
+        processor.onaudioprocess = (ev) => {
+          chunks.push(new Float32Array(ev.inputBuffer.getChannelData(0)));
+        };
+        src.connect(processor);
+        processor.connect(ctx.destination);
+        voiceRec = { stream, ctx, processor, chunks, sampleRate: ctx.sampleRate };
+        btn.textContent = "Stop & Transcribe";
+      } catch (err) {
+        alert("Microphone access failed: " + err.message);
+      }
     };
 
     $("visionAnalyzeBtn").onclick = async () => {
@@ -841,6 +1011,7 @@
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             provider: "auto",
+            modelOverride: $("geminiModelSelect").value || "",
             colorRef: payload.colorRef,
             customColorRef: payload.customColorRef,
             lineart: payload.lineart,
@@ -854,7 +1025,7 @@
         $("keyDetailsInput").value = data.analysis.keyDetails || "";
         if (data.analysis.styleNotes) $("styleNotesInput").value = data.analysis.styleNotes;
         appendStep({
-          agent: "vision-scene-analyst",
+          agent: "gemini-scene-analyst",
           status: "done",
           message: `Auto-filled Scene Action & Key Details via ${data.analysis.provider}/${data.analysis.model}.`,
           data: data.analysis,
@@ -863,7 +1034,7 @@
         alert(err.message);
       } finally {
         btn.disabled = false;
-        btn.textContent = "Auto-Describe (Vision AI)";
+        btn.textContent = "Auto-Describe (Gemini)";
       }
     };
 
@@ -981,6 +1152,7 @@
             <div class="row" style="margin-top:0">
               <button type="button" class="small primary dl-svg-btn">Download 2D SVG (${width}×${height})</button>
               <button type="button" class="small accent dl-png-btn">Download 2D PNG (${width}×${height})</button>
+              <button type="button" class="small speak-qa-btn" title="Read QA summary aloud via Gradium TTS">Speak QA (Gradium)</button>
               ${item.boardUrl ? `<a href="${item.boardUrl}" target="_blank" class="pill">Sent Board</a>` : ""}
             </div>
           </div>
@@ -1053,6 +1225,38 @@
         const fname = `${item.taskId}-2d-${w}x${h}.png`;
         await exportSvgAsTransparentPng(svg, w, h, fname);
       };
+
+      const speakBtn = card.querySelector(".speak-qa-btn");
+      if (speakBtn) {
+        speakBtn.onclick = async () => {
+          speakBtn.disabled = true;
+          speakBtn.textContent = "Speaking...";
+          try {
+            const summaryText = `QuickDrawFt finished your 2D vector compositing pass in ${(
+              item.latencyMs / 1000
+            ).toFixed(1)} seconds with ${item.qa?.componentCount || 0} editable layers framed to ${width} by ${height}.`;
+            const res = await fetch("/api/voice/speak", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ text: summaryText }),
+            });
+            if (!res.ok) {
+              const err = await res.json().catch(() => ({ error: `HTTP ${res.status}` }));
+              throw new Error(err.error || "Gradium TTS failed");
+            }
+            const wavBlob = await res.blob();
+            const audioUrl = URL.createObjectURL(wavBlob);
+            const audio = new Audio(audioUrl);
+            audio.onended = () => URL.revokeObjectURL(audioUrl);
+            await audio.play();
+          } catch (err) {
+            alert(err.message);
+          } finally {
+            speakBtn.disabled = false;
+            speakBtn.textContent = "Speak QA (Gradium)";
+          }
+        };
+      }
 
       const lineToggle = card.querySelector(".lineart-toggle");
       const lineSlider = card.querySelector(".lineart-slider");
@@ -1179,6 +1383,9 @@
     async function init() {
       const status = await fetch("/api/status").then((r) => r.json());
       updateKeyPill(status.config);
+      if (status.config?.vision?.gemini?.configured) {
+        refreshGeminiModels();
+      }
       state.localSample = status.localSample;
       if (status.localSample?.available) {
         $("loadSampleBtn").style.display = "inline-block";

@@ -6,6 +6,7 @@ import {
   getConfig,
   setApiKey,
   setVisionKey,
+  setGradiumKey,
   OUTPUTS_DIR,
   PUBLIC_DIR,
   ROOT_DIR,
@@ -14,9 +15,15 @@ import { getLocalSampleInfo, LOCAL_ASSETS } from "./knowledge.js";
 import { EspressoApiError, verifyKey } from "./espresso-client.js";
 import { buildAutoPrompt, resolveImageInput, runMultiAgentPipeline } from "./agents.js";
 import { buildCompositeReferenceBoard } from "./compositor.js";
-import { analyzeSceneWithVision } from "./vision-analyst.js";
+import {
+  analyzeSceneWithVision,
+  listAvailableGeminiModels,
+  verifyVisionKey,
+} from "./vision-analyst.js";
+import { speakWithGradium, transcribeWithGradium } from "./gradium-client.js";
+import { applySecurityHeaders, resolveConfinedPath } from "./security.js";
 
-const MAX_BODY_BYTES = 25 * 1024 * 1024; // 25 MB for image uploads
+const MAX_BODY_BYTES = 25 * 1024 * 1024; // 25 MB for image/audio uploads
 
 const MIME_TYPES = {
   ".html": "text/html; charset=utf-8",
@@ -41,7 +48,7 @@ function sendJson(res, status, data) {
 }
 
 function sendFile(res, filePath) {
-  if (!fs.existsSync(filePath) || !fs.statSync(filePath).isFile()) {
+  if (!filePath || !fs.existsSync(filePath) || !fs.statSync(filePath).isFile()) {
     sendJson(res, 404, { error: "File not found" });
     return;
   }
@@ -56,30 +63,33 @@ function sendFile(res, filePath) {
   res.end(content);
 }
 
-function readJsonBody(req) {
+function readRawBody(req, maxBytes = MAX_BODY_BYTES) {
   return new Promise((resolve, reject) => {
     const chunks = [];
     let total = 0;
     req.on("data", (chunk) => {
       total += chunk.length;
-      if (total > MAX_BODY_BYTES) {
+      if (total > maxBytes) {
         reject(Object.assign(new Error("Request body too large"), { status: 413 }));
         req.destroy();
         return;
       }
       chunks.push(chunk);
     });
-    req.on("end", () => {
-      const raw = Buffer.concat(chunks).toString("utf8").trim();
-      if (!raw) return resolve({});
-      try {
-        resolve(JSON.parse(raw));
-      } catch {
-        reject(Object.assign(new Error("Invalid JSON body"), { status: 400 }));
-      }
-    });
+    req.on("end", () => resolve(Buffer.concat(chunks)));
     req.on("error", reject);
   });
+}
+
+async function readJsonBody(req) {
+  const buf = await readRawBody(req);
+  const raw = buf.toString("utf8").trim();
+  if (!raw) return {};
+  try {
+    return JSON.parse(raw);
+  } catch {
+    throw Object.assign(new Error("Invalid JSON body"), { status: 400 });
+  }
 }
 
 function listSavedOutputs() {
@@ -103,6 +113,8 @@ function listSavedOutputs() {
 
 export function createServer() {
   return http.createServer(async (req, res) => {
+    applySecurityHeaders(res);
+
     const url = new URL(req.url || "/", `http://${req.headers.host || "localhost"}`);
     const pathname = url.pathname;
     const method = req.method || "GET";
@@ -113,22 +125,21 @@ export function createServer() {
         return sendFile(res, path.join(PUBLIC_DIR, "index.html"));
       }
 
-      // Optional local sample assets (only if present locally)
+      // Optional local sample assets (strict allowlist + path confinement)
       if (method === "GET" && pathname.startsWith("/assets/")) {
         const filename = path.basename(pathname);
         const allowed = LOCAL_ASSETS.some((a) => a.filename === filename);
         if (!allowed) return sendJson(res, 404, { error: "Unknown asset" });
-        return sendFile(res, path.join(ROOT_DIR, filename));
+        return sendFile(res, resolveConfinedPath(ROOT_DIR, filename));
       }
 
-      // Saved generated SVGs & composite boards
+      // Saved generated SVGs & composite boards (strict path confinement)
       if (method === "GET" && pathname.startsWith("/outputs/")) {
-        const filename = path.basename(pathname);
-        if (filename.startsWith("_")) return sendJson(res, 404, { error: "Not found" });
-        return sendFile(res, path.join(OUTPUTS_DIR, filename));
+        const target = resolveConfinedPath(OUTPUTS_DIR, pathname.slice("/outputs/".length));
+        return sendFile(res, target);
       }
 
-      // Status, API key state, and optional local sample availability
+      // Status, API key state, security shield, and optional local sample
       if (method === "GET" && pathname === "/api/status") {
         return sendJson(res, 200, {
           ok: true,
@@ -142,7 +153,7 @@ export function createServer() {
         return sendJson(res, 200, { outputs: listSavedOutputs() });
       }
 
-      // Set Espresso API key
+      // Set & verify F13 Espresso API key
       if (method === "POST" && pathname === "/api/key") {
         const body = await readJsonBody(req);
         if (typeof body.apiKey !== "string" || !body.apiKey.trim()) {
@@ -181,7 +192,7 @@ export function createServer() {
         }
       }
 
-      // Set optional Vision LLM API key (Gemini or OpenAI)
+      // Set & verify Vision LLM API key (Google Gemini or OpenAI)
       if (method === "POST" && pathname === "/api/vision-key") {
         const body = await readJsonBody(req);
         const provider = body.provider === "openai" ? "openai" : body.provider === "gemini" ? "gemini" : "";
@@ -189,10 +200,60 @@ export function createServer() {
           return sendJson(res, 400, { error: 'provider must be "gemini" or "openai"' });
         }
         setVisionKey(provider, body.apiKey || "", { persist: Boolean(body.persist) });
+        let verification = null;
+        if (body.verify !== false && body.apiKey) {
+          try {
+            verification = await verifyVisionKey(provider);
+          } catch (err) {
+            verification = { ok: false, error: err.message };
+          }
+        }
+        return sendJson(res, 200, { ok: true, config: getConfig(), verification });
+      }
+
+      // List live Gemini models available on the user's key
+      if (method === "GET" && pathname === "/api/gemini-models") {
+        try {
+          const models = await listAvailableGeminiModels();
+          return sendJson(res, 200, { ok: true, models });
+        } catch (err) {
+          return sendJson(res, 400, { ok: false, error: err.message, models: [] });
+        }
+      }
+
+      // Set Gradium Voice API key
+      if (method === "POST" && pathname === "/api/gradium-key") {
+        const body = await readJsonBody(req);
+        if (typeof body.apiKey !== "string" || !body.apiKey.trim()) {
+          return sendJson(res, 400, { error: "apiKey must be a non-empty string" });
+        }
+        setGradiumKey(body.apiKey, { persist: Boolean(body.persist) });
         return sendJson(res, 200, { ok: true, config: getConfig() });
       }
 
-      // Run optional Vision LLM Scene Analyst directly on uploaded images
+      // Gradium Speech-to-Text (Voice Scene Director)
+      if (method === "POST" && pathname === "/api/voice/transcribe") {
+        const audioBuffer = await readRawBody(req, 15 * 1024 * 1024);
+        const language = url.searchParams.get("language") || "any";
+        const contentType = req.headers["content-type"] || "audio/wav";
+        const result = await transcribeWithGradium({ audioBuffer, language, contentType });
+        return sendJson(res, 200, { ok: true, ...result });
+      }
+
+      // Gradium Text-to-Speech (Voice QA Readout)
+      if (method === "POST" && pathname === "/api/voice/speak") {
+        const body = await readJsonBody(req);
+        const result = await speakWithGradium({ text: body.text, voiceId: body.voiceId });
+        res.writeHead(200, {
+          "Content-Type": result.contentType,
+          "Content-Length": result.audioBuffer.length,
+          "Cache-Control": "no-store",
+        });
+        res.end(result.audioBuffer);
+        return;
+      }
+
+      // Run Vision Scene Analyst (Google Gemini auto-discovered model or OpenAI)
       if (method === "POST" && pathname === "/api/analyze-scene") {
         const body = await readJsonBody(req);
         const imgs = [];
@@ -208,12 +269,13 @@ export function createServer() {
 
         const analysis = await analyzeSceneWithVision({
           provider: body.provider || "auto",
+          modelOverride: body.modelOverride || "",
           images: imgs,
         });
         return sendJson(res, 200, { ok: true, analysis });
       }
 
-      // Preview combined reference board + auto-generated 2D prompt before calling Espresso
+      // Preview combined reference board + auto-generated 2D prompt
       if (method === "POST" && pathname === "/api/preview-composite") {
         const body = await readJsonBody(req);
         const colorRef = body.customColorRef || body.colorRef || "";
@@ -258,7 +320,7 @@ export function createServer() {
         });
       }
 
-      // Run 4-Agent 2D Compositing Pipeline
+      // Run Multi-Agent 2D Pipeline
       if (method === "POST" && pathname === "/api/run") {
         const body = await readJsonBody(req);
         const wantStream =
@@ -318,13 +380,10 @@ if (isMain) {
   const config = getConfig();
   const server = createServer();
   server.listen(config.port, () => {
-    console.log(`\n2D Animation Lineart Colorizer (F13 Espresso Multi-Agent Server)`);
+    console.log(`\nJaiovi QuickDrawFt — 2D Animation Studio (F13 Espresso x Google Gemini x Gradium Voice x Aikido Shield)`);
     console.log(`  URL:              http://localhost:${config.port}`);
-    console.log(`  Espresso API:     ${config.baseUrl}`);
-    console.log(
-      `  ESPRESSO_API_KEY: ${
-        config.hasApiKey ? `configured (${config.maskedKey})` : "NOT SET (set via .env, shell, or UI)"
-      }\n`
-    );
+    console.log(`  ESPRESSO_API_KEY: ${config.hasApiKey ? `configured (${config.maskedKey})` : "NOT SET"}`);
+    console.log(`  GEMINI_API_KEY:   ${config.vision.gemini.configured ? `configured (${config.vision.gemini.maskedKey})` : "optional"}`);
+    console.log(`  GRADIUM_API_KEY:  ${config.gradium.configured ? `configured (${config.gradium.maskedKey})` : "optional"}\n`);
   });
 }

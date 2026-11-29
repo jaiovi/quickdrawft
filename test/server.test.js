@@ -7,7 +7,26 @@ import { createServer } from "../src/server.js";
 import { buildEspressoPayload, EspressoApiError } from "../src/espresso-client.js";
 import { buildAutoPrompt } from "../src/agents.js";
 import { frameSvgToResolution, parseSvgMetrics } from "../src/svg-utils.js";
+import { sanitizeSvg, validateImageDataUri } from "../src/security.js";
 import { OUTPUTS_DIR, getApiKey, setApiKey } from "../src/config.js";
+
+test("Aikido security module sanitizes unsafe SVG and validates image magic bytes", () => {
+  const dirty =
+    '<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"><script>evil()</script><g><image href="https://evil.test/x.png"/><circle cx="10" cy="10" r="5" fill="#111"/></g></svg>';
+  const cleaned = sanitizeSvg(dirty);
+  assert.equal(cleaned.wasModified, true);
+  assert.ok(!cleaned.svg.includes("<script"));
+  assert.ok(!cleaned.svg.includes("onload="));
+  assert.ok(!cleaned.svg.includes("https://evil.test"));
+  assert.ok(cleaned.svg.includes("<circle"));
+
+  const validPng =
+    "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a6z8AAAAASUVORK5CYII=";
+  assert.equal(validateImageDataUri(validPng).ok, true);
+
+  const spoofedPng = "data:image/png;base64,SGVsbG8gd29ybGQ="; // "Hello world" text disguised as PNG
+  assert.equal(validateImageDataUri(spoofedPng).ok, false);
+});
 
 test("buildEspressoPayload enforces max 1 image and never requests realistic photo", () => {
   const payload = buildEspressoPayload({

@@ -5,6 +5,7 @@ import path from "node:path";
 import crypto from "node:crypto";
 import { OUTPUTS_DIR, ROOT_DIR } from "./config.js";
 import { LOCAL_ASSETS } from "./knowledge.js";
+import { validateImageDataUri } from "./security.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -36,6 +37,10 @@ function materializeImageInput(input, fallbackLabel) {
   }
 
   if (typeof input === "object" && input.dataUri && input.dataUri.startsWith("data:image/")) {
+    const check = validateImageDataUri(input.dataUri);
+    if (!check.ok) {
+      throw new Error(`Security upload validation failed: ${check.reason}`);
+    }
     ensureOutputsDir();
     const match = input.dataUri.match(/^data:image\/([a-zA-Z0-9+.-]+);base64,(.+)$/);
     if (!match) return null;
