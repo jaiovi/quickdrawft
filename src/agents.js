@@ -218,8 +218,19 @@ export async function runMultiAgentPipeline(input, onEvent = () => {}) {
   const lineartInput = input.customLineart || input.lineart || "";
   const styleGuides = Array.isArray(input.styleGuides) ? input.styleGuides.filter(Boolean) : [];
 
-  const targetWidth = Math.max(64, Math.min(8192, Math.round(Number(input.targetWidth) || 1920)));
-  const targetHeight = Math.max(64, Math.min(8192, Math.round(Number(input.targetHeight) || 1080)));
+  const resolutionMode =
+    input.resolutionMode === "manual" ||
+    (input.resolutionMode !== "auto" && Number(input.targetWidth) >= 64 && Number(input.targetHeight) >= 64)
+      ? "manual"
+      : "auto";
+  const targetWidth =
+    resolutionMode === "manual"
+      ? Math.max(64, Math.min(8192, Math.round(Number(input.targetWidth) || 1920)))
+      : null;
+  const targetHeight =
+    resolutionMode === "manual"
+      ? Math.max(64, Math.min(8192, Math.round(Number(input.targetHeight) || 1080)))
+      : null;
   const paddingPct = Math.max(0, Math.min(25, Number(input.paddingPct ?? 4)));
 
   let sceneAction = String(input.sceneAction || "").trim();
@@ -231,7 +242,7 @@ export async function runMultiAgentPipeline(input, onEvent = () => {}) {
     runId,
     timestamp: new Date().toISOString(),
     mode,
-    targetResolution: { width: targetWidth, height: targetHeight, paddingPct },
+    targetResolution: { mode: resolutionMode, width: targetWidth, height: targetHeight, paddingPct },
   });
 
   // 1. Optional Vision Scene Analyst (or pass through user's general scene/detail fields)
@@ -351,7 +362,10 @@ export async function runMultiAgentPipeline(input, onEvent = () => {}) {
     });
     plannedTasks.push({
       id: "2d-colored-scene",
-      title: `2D Colored Vector Scene (${targetWidth}×${targetHeight})`,
+      title:
+        resolutionMode === "manual"
+          ? `2D Colored Vector Scene (${targetWidth}×${targetHeight})`
+          : "2D Colored Vector Scene (Auto Native Resolution)",
       board,
       hasStyleGuides: styleGuides.length > 0,
     });
@@ -374,7 +388,10 @@ export async function runMultiAgentPipeline(input, onEvent = () => {}) {
     }
     plannedTasks.push({
       id: "2d-vectorize",
-      title: `2D Vectorize ${singleImage.filename} (${targetWidth}×${targetHeight})`,
+      title:
+        resolutionMode === "manual"
+          ? `2D Vectorize ${singleImage.filename} (${targetWidth}×${targetHeight})`
+          : `2D Vectorize ${singleImage.filename} (Auto Native Resolution)`,
       board: null,
       singleImage,
       hasStyleGuides: false,
@@ -445,6 +462,7 @@ export async function runMultiAgentPipeline(input, onEvent = () => {}) {
       const cleanSvg = sanitized.svg;
 
       const framed = frameSvgToResolution(cleanSvg, {
+        resolutionMode,
         width: targetWidth,
         height: targetHeight,
         paddingPct,
@@ -456,9 +474,14 @@ export async function runMultiAgentPipeline(input, onEvent = () => {}) {
         status: "done",
         message: `Received 2D SVG (${(Buffer.byteLength(cleanSvg, "utf8") / 1024).toFixed(1)} KB) in ${(
           result.latencyMs / 1000
-        ).toFixed(1)}s. Sanitized & framed proportionally to ${framed.width}×${framed.height}.`,
+        ).toFixed(1)}s. ${
+          framed.mode === "manual"
+            ? `Sanitized & framed proportionally to ${framed.width}×${framed.height}.`
+            : `Sanitized at native vector size ${framed.width}×${framed.height}.`
+        }`,
         data: {
           latencyMs: result.latencyMs,
+          resolutionMode: framed.mode,
           framedResolution: `${framed.width}x${framed.height}`,
           sourceViewBox: framed.sourceViewBox,
         },

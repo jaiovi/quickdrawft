@@ -45,44 +45,60 @@ export function parseSvgMetrics(svg) {
 }
 
 /**
- * Wraps the inner content of a 2D SVG into an exact target resolution (e.g. 1920x1080)
- * on a transparent canvas, fitting proportionally and centered (never stretched).
+ * Wraps the inner content of a 2D SVG into either its native resolution ("auto")
+ * or an exact target resolution ("manual", e.g. 1920x1080) on a transparent canvas,
+ * fitting proportionally and centered (never stretched).
  */
 export function frameSvgToResolution(
   rawSvg,
-  { width = 1920, height = 1080, paddingPct = 4 } = {}
+  { resolutionMode = "auto", width = null, height = null, paddingPct = 4 } = {}
 ) {
-  const targetW = Math.max(64, Math.min(8192, Math.round(Number(width) || 1920)));
-  const targetH = Math.max(64, Math.min(8192, Math.round(Number(height) || 1080)));
-  const pad = Math.max(0, Math.min(25, Number(paddingPct) || 0)) / 100;
-
   const trimmed = String(rawSvg || "").trim();
   const metrics = parseSvgMetrics(trimmed);
-  if (!metrics.isValidEnvelope) {
+  const srcW = Math.max(1, Math.round(metrics.viewBox.width || 1024));
+  const srcH = Math.max(1, Math.round(metrics.viewBox.height || 1024));
+
+  const parsedW = Number(width);
+  const parsedH = Number(height);
+  const useManual =
+    resolutionMode === "manual" &&
+    Number.isFinite(parsedW) &&
+    Number.isFinite(parsedH) &&
+    parsedW >= 64 &&
+    parsedH >= 64;
+
+  // Auto mode (default): keep the exact native 2D vector resolution returned by Espresso
+  if (!useManual || !metrics.isValidEnvelope) {
     return {
+      mode: "auto",
       svg: trimmed,
-      width: targetW,
-      height: targetH,
+      width: srcW,
+      height: srcH,
       scale: 1,
       offsetX: 0,
       offsetY: 0,
+      drawnWidth: srcW,
+      drawnHeight: srcH,
       sourceViewBox: metrics.viewBox,
     };
   }
 
-  // Extract everything inside <svg ...>...</svg>
+  const targetW = Math.max(64, Math.min(8192, Math.round(parsedW)));
+  const targetH = Math.max(64, Math.min(8192, Math.round(parsedH)));
+  const pad = Math.max(0, Math.min(25, Number(paddingPct) || 0)) / 100;
+
   const inner = trimmed
     .replace(/^<svg\b[^>]*>/i, "")
     .replace(/<\/svg>\s*$/i, "")
     .trim();
 
-  const { x: vbX, y: vbY, width: srcW, height: srcH } = metrics.viewBox;
+  const { x: vbX, y: vbY } = metrics.viewBox;
   const usableW = targetW * (1 - pad * 2);
   const usableH = targetH * (1 - pad * 2);
-  const scale = Math.min(usableW / Math.max(1, srcW), usableH / Math.max(1, srcH));
+  const scale = Math.min(usableW / Math.max(1, metrics.viewBox.width), usableH / Math.max(1, metrics.viewBox.height));
 
-  const drawnW = srcW * scale;
-  const drawnH = srcH * scale;
+  const drawnW = metrics.viewBox.width * scale;
+  const drawnH = metrics.viewBox.height * scale;
   const offsetX = (targetW - drawnW) / 2 - vbX * scale;
   const offsetY = (targetH - drawnH) / 2 - vbY * scale;
 
@@ -95,6 +111,7 @@ export function frameSvgToResolution(
   ].join("\n");
 
   return {
+    mode: "manual",
     svg: framedSvg,
     width: targetW,
     height: targetH,

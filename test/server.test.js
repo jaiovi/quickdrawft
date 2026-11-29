@@ -51,17 +51,24 @@ test("buildEspressoPayload enforces max 1 image and never requests realistic pho
   );
 });
 
-test("frameSvgToResolution frames 2D SVG proportionally to configurable resolutions (1920x1080 and 3840x2160)", () => {
+test("frameSvgToResolution defaults to auto native size and frames proportionally in manual mode", () => {
   const raw =
     '<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="432" viewBox="0 0 1024 432"><g><!--cocoa pod--><circle cx="200" cy="200" r="30" fill="#6ca332"/></g></svg>';
 
-  const f1080 = frameSvgToResolution(raw, { width: 1920, height: 1080, paddingPct: 4 });
+  const fAuto = frameSvgToResolution(raw);
+  assert.equal(fAuto.mode, "auto");
+  assert.equal(fAuto.width, 1024);
+  assert.equal(fAuto.height, 432);
+  assert.equal(fAuto.svg, raw);
+
+  const f1080 = frameSvgToResolution(raw, { resolutionMode: "manual", width: 1920, height: 1080, paddingPct: 4 });
+  assert.equal(f1080.mode, "manual");
   assert.equal(f1080.width, 1920);
   assert.equal(f1080.height, 1080);
   assert.ok(f1080.svg.includes('width="1920" height="1080" viewBox="0 0 1920 1080"'));
   assert.ok(f1080.svg.includes("<!--cocoa pod-->"));
 
-  const f4k = frameSvgToResolution(raw, { width: 3840, height: 2160, paddingPct: 0 });
+  const f4k = frameSvgToResolution(raw, { resolutionMode: "manual", width: 3840, height: 2160, paddingPct: 0 });
   assert.equal(f4k.width, 3840);
   assert.equal(f4k.height, 2160);
   assert.ok(f4k.svg.includes('width="3840" height="2160" viewBox="0 0 3840 2160"'));

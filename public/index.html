@@ -522,32 +522,33 @@
       </div>
 
       <div class="card">
-        <h2>3. Manual Output Resolution &amp; Run</h2>
+        <h2>3. Output Resolution &amp; Run</h2>
         <div class="subtitle">
-          Configure any target canvas size (default 1920×1080). 2D vector art scales proportionally without stretching, and tight-cropped bounds are also exported.
+          Default is <strong>Auto</strong> (keeps whatever native resolution Espresso returns with zero errors). Or click any preset / enter custom W×H to frame proportionally on a transparent canvas.
         </div>
 
-        <div class="res-grid">
+        <div class="chip-row">
+          <button type="button" class="chip active" data-mode="auto">Auto (Default)</button>
+          <button type="button" class="chip" data-mode="manual" data-w="1920" data-h="1080">1080p (1920×1080)</button>
+          <button type="button" class="chip" data-mode="manual" data-w="2560" data-h="1440">1440p (2560×1440)</button>
+          <button type="button" class="chip" data-mode="manual" data-w="3840" data-h="2160">4K (3840×2160)</button>
+          <button type="button" class="chip" data-mode="manual" data-w="1080" data-h="1080">Square (1080×1080)</button>
+          <button type="button" class="chip" data-mode="manual" data-w="1080" data-h="1920">Vertical (1080×1920)</button>
+        </div>
+
+        <div class="res-grid" id="manualResFields" style="opacity:0.55">
           <div>
             <label class="field-label" style="margin-top:4px">Width (px)</label>
-            <input id="targetWidth" type="number" min="64" max="8192" value="1920" style="width:100%" />
+            <input id="targetWidth" type="number" min="64" max="8192" placeholder="Auto" style="width:100%" />
           </div>
           <div>
             <label class="field-label" style="margin-top:4px">Height (px)</label>
-            <input id="targetHeight" type="number" min="64" max="8192" value="1080" style="width:100%" />
+            <input id="targetHeight" type="number" min="64" max="8192" placeholder="Auto" style="width:100%" />
           </div>
           <div>
             <label class="field-label" style="margin-top:4px">Pad (%)</label>
             <input id="paddingPct" type="number" min="0" max="25" value="4" style="width:100%" />
           </div>
-        </div>
-
-        <div class="chip-row">
-          <button type="button" class="chip active" data-w="1920" data-h="1080">1080p (1920×1080)</button>
-          <button type="button" class="chip" data-w="2560" data-h="1440">1440p (2560×1440)</button>
-          <button type="button" class="chip" data-w="3840" data-h="2160">4K (3840×2160)</button>
-          <button type="button" class="chip" data-w="1080" data-h="1080">Square (1080×1080)</button>
-          <button type="button" class="chip" data-w="1080" data-h="1920">Vertical (1080×1920)</button>
         </div>
 
         <label class="field-label">Pipeline Mode</label>
@@ -594,6 +595,7 @@
       colorRef: null,      // { kind: "local"|"upload", id?, filename, previewUrl, dataUri? }
       lineart: null,       // { kind: "local"|"upload", id?, filename, previewUrl, dataUri? }
       styleGuides: [],     // array of { kind, id?, filename, previewUrl, dataUri? }
+      resolutionMode: "auto",
       running: false,
     };
 
@@ -739,13 +741,39 @@
       renderSlots();
     };
 
-    document.querySelectorAll(".chip[data-w]").forEach((btn) => {
+    function syncResolutionUI() {
+      $("manualResFields").style.opacity = state.resolutionMode === "manual" ? "1" : "0.55";
+    }
+
+    document.querySelectorAll(".chip[data-mode]").forEach((btn) => {
       btn.onclick = () => {
-        $("targetWidth").value = btn.dataset.w;
-        $("targetHeight").value = btn.dataset.h;
-        document.querySelectorAll(".chip[data-w]").forEach((b) => b.classList.remove("active"));
+        document.querySelectorAll(".chip[data-mode]").forEach((b) => b.classList.remove("active"));
         btn.classList.add("active");
+        state.resolutionMode = btn.dataset.mode || "auto";
+        if (state.resolutionMode === "auto") {
+          $("targetWidth").value = "";
+          $("targetHeight").value = "";
+        } else {
+          $("targetWidth").value = btn.dataset.w || "1920";
+          $("targetHeight").value = btn.dataset.h || "1080";
+        }
+        syncResolutionUI();
       };
+    });
+
+    ["targetWidth", "targetHeight"].forEach((id) => {
+      $(id).addEventListener("input", () => {
+        const w = Number($("targetWidth").value);
+        const h = Number($("targetHeight").value);
+        if (w >= 64 && h >= 64) {
+          state.resolutionMode = "manual";
+          document.querySelectorAll(".chip[data-mode]").forEach((b) => b.classList.remove("active"));
+        } else if (!$("targetWidth").value && !$("targetHeight").value) {
+          state.resolutionMode = "auto";
+          document.querySelectorAll(".chip[data-mode]").forEach((b) => b.classList.toggle("active", b.dataset.mode === "auto"));
+        }
+        syncResolutionUI();
+      });
     });
 
     function serializeImageRef(slot) {
@@ -755,6 +783,9 @@
     }
 
     function getRequestPayload() {
+      const rawW = Number($("targetWidth").value);
+      const rawH = Number($("targetHeight").value);
+      const isManual = state.resolutionMode === "manual" && rawW >= 64 && rawH >= 64;
       return {
         mode: $("modeSelect").value,
         colorRef: state.colorRef?.kind === "local" ? state.colorRef.id : "",
@@ -765,8 +796,9 @@
         sceneAction: $("sceneActionInput").value.trim(),
         keyDetails: $("keyDetailsInput").value.trim(),
         styleNotes: $("styleNotesInput").value.trim(),
-        targetWidth: Number($("targetWidth").value) || 1920,
-        targetHeight: Number($("targetHeight").value) || 1080,
+        resolutionMode: isManual ? "manual" : "auto",
+        targetWidth: isManual ? rawW : null,
+        targetHeight: isManual ? rawH : null,
         paddingPct: Number($("paddingPct").value) || 0,
         useVisionAutoDescribe: $("autoRunVisionCheck").checked,
         visionProvider: $("visionProviderSelect").value,
@@ -776,33 +808,36 @@
     }
 
     /**
-     * Pure 2D SVG -> Transparent PNG rasterizer (runs cleanly in browser canvas at exact WxH,
-     * zero realistic photos, pure crisp 2D vector art!).
+     * Pure 2D SVG -> Transparent PNG rasterizer using UTF-8 base64 data URI (works reliably across Safari/Chrome/Firefox & strict CSP).
      */
     async function exportSvgAsTransparentPng(svgString, width, height, filename) {
-      const blob = new Blob([svgString], { type: "image/svg+xml;charset=utf-8" });
-      const url = URL.createObjectURL(blob);
-      try {
-        const img = await new Promise((resolve, reject) => {
-          const i = new Image();
-          i.onload = () => resolve(i);
-          i.onerror = () => reject(new Error("Could not rasterize SVG in canvas"));
-          i.src = url;
-        });
-        const canvas = document.createElement("canvas");
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext("2d");
-        ctx.clearRect(0, 0, width, height);
-        ctx.drawImage(img, 0, 0, width, height);
-        const pngUrl = canvas.toDataURL("image/png");
-        const a = document.createElement("a");
-        a.href = pngUrl;
-        a.download = filename;
-        a.click();
-      } finally {
-        URL.revokeObjectURL(url);
-      }
+      const safeW = Math.max(64, Math.min(8192, Math.round(Number(width) || 1024)));
+      const safeH = Math.max(64, Math.min(8192, Math.round(Number(height) || 1024)));
+      const normalizedSvg = svgString.includes("xmlns=")
+        ? svgString
+        : svgString.replace("<svg", '<svg xmlns="http://www.w3.org/2000/svg"');
+      const utf8Bytes = new TextEncoder().encode(normalizedSvg);
+      let bin = "";
+      utf8Bytes.forEach((b) => { bin += String.fromCharCode(b); });
+      const dataUrl = `data:image/svg+xml;base64,${btoa(bin)}`;
+
+      const img = await new Promise((resolve, reject) => {
+        const i = new Image();
+        i.onload = () => resolve(i);
+        i.onerror = () => reject(new Error("Could not rasterize 2D SVG in canvas"));
+        i.src = dataUrl;
+      });
+      const canvas = document.createElement("canvas");
+      canvas.width = safeW;
+      canvas.height = safeH;
+      const ctx = canvas.getContext("2d");
+      ctx.clearRect(0, 0, safeW, safeH);
+      ctx.drawImage(img, 0, 0, safeW, safeH);
+      const pngUrl = canvas.toDataURL("image/png");
+      const a = document.createElement("a");
+      a.href = pngUrl;
+      a.download = filename;
+      a.click();
     }
 
     function downloadTextFile(content, filename, mime) {
