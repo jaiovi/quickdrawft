@@ -1,0 +1,13 @@
+{
+  "name": "f13-espresso-multiagent-tester",
+  "version": "1.0.0",
+  "description": "Quick multi-agent testing server for the F13 Espresso API using Tico & Nelli character style guides",
+  "type": "module",
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test test/server.test.js"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

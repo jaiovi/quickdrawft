@@ -1,0 +1,1192 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>2D Animation Lineart Colorizer — F13 Espresso Multi-Agent Studio</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --surface-muted: #f1f5f9;
+      --border: #e2e8f0;
+      --border-strong: #cbd5e1;
+      --text: #0f172a;
+      --muted: #64748b;
+      --primary: #111827;
+      --primary-hover: #1f2937;
+      --accent: #2563eb;
+      --ok-bg: #ecfdf5;
+      --ok-text: #047857;
+      --ok-border: #a7f3d0;
+      --warn-bg: #fffbeb;
+      --warn-text: #b45309;
+      --warn-border: #fde68a;
+      --err-bg: #fef2f2;
+      --err-text: #b91c1c;
+      --err-border: #fecaca;
+      --radius: 12px;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      font-size: 14px;
+      line-height: 1.5;
+    }
+    header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 24px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .logo {
+      width: 34px;
+      height: 34px;
+      border-radius: 9px;
+      background: var(--primary);
+      color: #fff;
+      font-weight: 800;
+      font-size: 13px;
+      display: grid;
+      place-items: center;
+      letter-spacing: 0.03em;
+    }
+    h1 { margin: 0; font-size: 16px; font-weight: 700; }
+    .subtitle { color: var(--muted); font-size: 12px; }
+    .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      background: var(--surface-muted);
+      color: var(--text);
+      text-decoration: none;
+    }
+    .pill.ok { background: var(--ok-bg); border-color: var(--ok-border); color: var(--ok-text); }
+    .pill.warn { background: var(--warn-bg); border-color: var(--warn-border); color: var(--warn-text); }
+    .pill.err { background: var(--err-bg); border-color: var(--err-border); color: var(--err-text); }
+    input[type="text"], input[type="password"], input[type="number"], textarea, select {
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border-strong);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-family: inherit;
+      font-size: 13px;
+    }
+    input:focus, textarea:focus, select:focus {
+      outline: none;
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+    }
+    textarea { width: 100%; resize: vertical; min-height: 70px; }
+    button {
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border-strong);
+      border-radius: 8px;
+      padding: 7px 12px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.12s, border-color 0.12s;
+    }
+    button:hover { background: var(--surface-muted); border-color: #94a3b8; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    button.primary {
+      background: var(--primary);
+      color: #ffffff;
+      border-color: var(--primary);
+    }
+    button.primary:hover { background: var(--primary-hover); }
+    button.accent {
+      background: #eff6ff;
+      color: #1d4ed8;
+      border-color: #bfdbfe;
+    }
+    button.accent:hover { background: #dbeafe; }
+    button.small { padding: 5px 9px; font-size: 12px; }
+    .layout {
+      display: grid;
+      grid-template-columns: 460px 1fr;
+      gap: 20px;
+      padding: 20px 24px 48px;
+      max-width: 1640px;
+      margin: 0 auto;
+    }
+    @media (max-width: 1080px) { .layout { grid-template-columns: 1fr; } }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      margin-bottom: 16px;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+    }
+    .card h2 {
+      margin: 0 0 10px;
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .drop-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .drop-slot {
+      border: 1.5px dashed var(--border-strong);
+      border-radius: 10px;
+      padding: 10px;
+      background: var(--bg);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .drop-slot.dragover {
+      border-color: var(--accent);
+      background: #eff6ff;
+    }
+    .slot-label {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .slot-preview-box {
+      width: 100%;
+      height: 124px;
+      border-radius: 8px;
+      background: #ffffff;
+      border: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      position: relative;
+      cursor: pointer;
+    }
+    .slot-preview-box img {
+      max-width: 100%;
+      max-height: 100%;
+      object-fit: contain;
+    }
+    .slot-empty {
+      font-size: 12px;
+      color: var(--muted);
+      text-align: center;
+      padding: 10px;
+    }
+    .guide-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 8px;
+    }
+    .guide-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 9px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface-muted);
+      font-size: 12px;
+    }
+    .guide-chip button {
+      border: none;
+      background: transparent;
+      padding: 0 3px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+    .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }
+    .field-label {
+      display: block;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text);
+      margin: 10px 0 4px;
+    }
+    label.inline { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; cursor: pointer; }
+    .res-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr 90px;
+      gap: 8px;
+      margin-top: 6px;
+    }
+    .chip-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+    .chip {
+      padding: 4px 8px;
+      border-radius: 999px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--muted);
+      cursor: pointer;
+    }
+    .chip:hover, .chip.active {
+      border-color: var(--primary);
+      color: var(--primary);
+      background: var(--surface-muted);
+    }
+    .board-thumb {
+      width: 100%;
+      max-height: 220px;
+      object-fit: contain;
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      margin-top: 8px;
+    }
+    .agent-feed { display: flex; flex-direction: column; gap: 8px; max-height: 280px; overflow-y: auto; }
+    .step {
+      border: 1px solid var(--border);
+      background: var(--bg);
+      border-radius: 9px;
+      padding: 9px 11px;
+      font-size: 12px;
+    }
+    .step-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 3px; }
+    .agent-tag {
+      font-family: var(--mono);
+      font-size: 11px;
+      padding: 2px 7px;
+      border-radius: 5px;
+      background: #e2e8f0;
+      color: #1e293b;
+      font-weight: 600;
+    }
+    .status-dot { font-size: 11px; font-weight: 700; text-transform: uppercase; }
+    .status-dot.running { color: var(--accent); }
+    .status-dot.done { color: var(--ok-text); }
+    .status-dot.warn { color: var(--warn-text); }
+    .status-dot.error { color: var(--err-text); }
+    .results-grid { display: grid; grid-template-columns: 1fr; gap: 16px; }
+    .result-card {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      border-radius: 12px;
+      overflow: hidden;
+    }
+    .result-head {
+      padding: 11px 15px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      background: var(--bg);
+    }
+    .checker-light {
+      background-color: #ffffff;
+      background-image:
+        linear-gradient(45deg, #e2e8f0 25%, transparent 25%),
+        linear-gradient(-45deg, #e2e8f0 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #e2e8f0 75%),
+        linear-gradient(-45deg, transparent 75%, #e2e8f0 75%);
+      background-size: 20px 20px;
+      background-position: 0 0, 0 10px, 10px -10px, -10px 0px;
+    }
+    .canvas-stage {
+      position: relative;
+      min-height: 360px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+      overflow: hidden;
+    }
+    .frame-box {
+      position: relative;
+      width: 100%;
+      max-width: 960px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border: 1px dashed #94a3b8;
+      border-radius: 4px;
+    }
+    .frame-box .svg-layer {
+      width: 100%;
+      display: flex;
+      justify-content: center;
+    }
+    .frame-box .svg-layer svg {
+      width: 100%;
+      max-height: 500px;
+      height: auto;
+      display: block;
+    }
+    .frame-box .lineart-overlay {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      mix-blend-mode: multiply;
+      pointer-events: none;
+    }
+    .result-body { padding: 14px 16px; font-size: 12px; }
+    .swatches { display: flex; flex-wrap: wrap; gap: 5px; margin: 10px 0; }
+    .swatch {
+      width: 18px;
+      height: 18px;
+      border-radius: 4px;
+      border: 1px solid rgba(15, 23, 42, 0.2);
+    }
+    .qa-list { list-style: none; padding: 0; margin: 10px 0 0; }
+    .qa-list li {
+      padding: 5px 0;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .qa-pass { color: var(--ok-text); font-weight: 700; }
+    .qa-warn { color: var(--warn-text); font-weight: 700; }
+    .qa-fail { color: var(--err-text); font-weight: 700; }
+    pre {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px;
+      overflow-x: auto;
+      font-family: var(--mono);
+      font-size: 11px;
+      color: #334155;
+      max-height: 220px;
+      white-space: pre-wrap;
+    }
+    details summary { cursor: pointer; color: var(--muted); font-size: 12px; font-weight: 600; user-select: none; }
+    .tab-group { display: inline-flex; border: 1px solid var(--border-strong); border-radius: 8px; overflow: hidden; }
+    .tab-group button { border: none; border-radius: 0; padding: 5px 10px; font-size: 12px; }
+    .tab-group button.active { background: var(--primary); color: #fff; }
+    .vision-drawer {
+      margin-top: 10px;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      background: var(--bg);
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div class="logo">2D</div>
+      <div>
+        <h1>2D Animation Lineart Colorizer</h1>
+        <div class="subtitle">Pure 2D Flat Vector SVG &amp; Transparent PNG for Compositing · F13 Espresso Multi-Agent</div>
+      </div>
+    </div>
+
+    <div class="toolbar">
+      <button id="loadSampleBtn" class="accent small" style="display:none">Load Local Sample</button>
+      <span id="keyStatus" class="pill warn">Checking key...</span>
+      <input id="apiKeyInput" type="password" placeholder="F13 ESPRESSO_API_KEY..." style="width:195px" />
+      <label class="inline"><input id="persistKey" type="checkbox" checked /> .env</label>
+      <button id="saveKeyBtn" class="small">Set &amp; Verify</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <!-- LEFT CONTROLS -->
+    <section>
+      <div class="card">
+        <h2>
+          1. Project Images
+          <button id="previewBoardBtn" class="small">Preview Combined Board</button>
+        </h2>
+        <div class="subtitle" style="margin-bottom:10px">
+          Upload any character Color Sheet + Lineart frame. We combine them into 1 board (respecting Espresso's 1-image limit) so your exact lineart poses get colored with your character palette.
+        </div>
+
+        <div class="drop-grid">
+          <div class="drop-slot" id="colorDrop">
+            <div class="slot-label">
+              <span>Color Reference</span>
+              <button id="clearColorBtn" class="small" style="padding:2px 6px;font-size:11px;display:none">Clear</button>
+            </div>
+            <div class="slot-preview-box" id="colorPreviewBox" title="Click or drag & drop image">
+              <div class="slot-empty">Drop or click to upload<br/>Color Sheet (PNG/JPG)</div>
+            </div>
+            <input id="colorFileInput" type="file" accept="image/png,image/jpeg,image/webp" hidden />
+          </div>
+
+          <div class="drop-slot" id="lineartDrop">
+            <div class="slot-label">
+              <span>Lineart Frame</span>
+              <button id="clearLineartBtn" class="small" style="padding:2px 6px;font-size:11px;display:none">Clear</button>
+            </div>
+            <div class="slot-preview-box" id="lineartPreviewBox" title="Click or drag & drop image">
+              <div class="slot-empty">Drop or click to upload<br/>Rough Lineart (PNG/JPG)</div>
+            </div>
+            <input id="lineartFileInput" type="file" accept="image/png,image/jpeg,image/webp" hidden />
+          </div>
+        </div>
+
+        <div class="row">
+          <button id="addGuideBtn" class="small">+ Add Optional Style Guide Sheet</button>
+          <input id="guideFileInput" type="file" accept="image/png,image/jpeg,image/webp" multiple hidden />
+        </div>
+        <div id="guideList" class="guide-list"></div>
+
+        <div id="boardPreviewBox" style="display:none;margin-top:10px">
+          <div class="subtitle">Combined board sent to Espresso (1 image_url):</div>
+          <img id="boardPreviewImg" class="board-thumb" alt="Combined reference board" />
+          <details style="margin-top:6px">
+            <summary>Inspect generated 2D prompt</summary>
+            <pre id="boardPreviewPrompt"></pre>
+          </details>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>
+          2. Scene &amp; Key Details (Eyes, Props, Actions)
+          <button id="visionAnalyzeBtn" class="accent small" title="Uses optional Gemini or OpenAI Vision key">Auto-Describe (Vision AI)</button>
+        </h2>
+        <div class="subtitle">
+          Describing what happens in the scene — especially <strong>eyes/pupils</strong> and <strong>small held props</strong> (e.g., cocoa pod) — ensures Espresso renders them cleanly in 2D.
+        </div>
+
+        <label class="field-label">What is happening in the scene?</label>
+        <textarea id="sceneActionInput" placeholder="Example: Left character crouches holding a small green cocoa pod while looking right; right character lies face-down reaching one arm forward..."></textarea>
+
+        <label class="field-label">Critical details, eyes &amp; props to preserve</label>
+        <textarea id="keyDetailsInput" placeholder="Example: Golden tilted cat eyes with dark triangular pupils, red-black jaguar face paint, round teal earrings, green ribbed cocoa pod in hand, jet-black hair..."></textarea>
+
+        <label class="field-label">2D Style Notes (optional)</label>
+        <input id="styleNotesInput" type="text" style="width:100%" value="Flat 2D cel-shaded vector animation, clean geometric shapes, solid color fills." />
+
+        <details style="margin-top:10px">
+          <summary id="visionSummary">Optional: Vision AI Settings (Gemini / OpenAI key for auto-describing scenes)</summary>
+          <div class="vision-drawer">
+            <div class="row" style="margin-top:0">
+              <select id="visionProviderSelect">
+                <option value="gemini">Google Gemini (gemini-2.5-flash)</option>
+                <option value="openai">OpenAI (gpt-4o-mini)</option>
+              </select>
+              <input id="visionKeyInput" type="password" placeholder="Paste Gemini or OpenAI key..." style="flex:1;min-width:140px" />
+              <button id="saveVisionKeyBtn" class="small">Save</button>
+            </div>
+            <div class="row">
+              <label class="inline"><input id="autoRunVisionCheck" type="checkbox" /> Auto-run Vision before Espresso if scene fields are empty</label>
+            </div>
+            <div id="visionStatusMsg" class="subtitle" style="margin-top:6px"></div>
+          </div>
+        </details>
+      </div>
+
+      <div class="card">
+        <h2>3. Manual Output Resolution &amp; Run</h2>
+        <div class="subtitle">
+          Configure any target canvas size (default 1920×1080). 2D vector art scales proportionally without stretching, and tight-cropped bounds are also exported.
+        </div>
+
+        <div class="res-grid">
+          <div>
+            <label class="field-label" style="margin-top:4px">Width (px)</label>
+            <input id="targetWidth" type="number" min="64" max="8192" value="1920" style="width:100%" />
+          </div>
+          <div>
+            <label class="field-label" style="margin-top:4px">Height (px)</label>
+            <input id="targetHeight" type="number" min="64" max="8192" value="1080" style="width:100%" />
+          </div>
+          <div>
+            <label class="field-label" style="margin-top:4px">Pad (%)</label>
+            <input id="paddingPct" type="number" min="0" max="25" value="4" style="width:100%" />
+          </div>
+        </div>
+
+        <div class="chip-row">
+          <button type="button" class="chip active" data-w="1920" data-h="1080">1080p (1920×1080)</button>
+          <button type="button" class="chip" data-w="2560" data-h="1440">1440p (2560×1440)</button>
+          <button type="button" class="chip" data-w="3840" data-h="2160">4K (3840×2160)</button>
+          <button type="button" class="chip" data-w="1080" data-h="1080">Square (1080×1080)</button>
+          <button type="button" class="chip" data-w="1080" data-h="1920">Vertical (1080×1920)</button>
+        </div>
+
+        <label class="field-label">Pipeline Mode</label>
+        <select id="modeSelect" style="width:100%">
+          <option value="combined-colorize">Combine Color Sheet + Lineart → Pure 2D Colored Vector (1 call)</option>
+          <option value="multi-pass-composite">Multi-Agent Compare (Clean Board vs. With Style Guides)</option>
+          <option value="single-image">Single Image Only (Vectorize Lineart without stitching)</option>
+        </select>
+
+        <div class="row" style="margin-top:14px">
+          <button id="runBtn" class="primary" style="flex:1;padding:10px 14px">Generate 2D Colored Characters for Compositing</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- RIGHT WORKSPACE -->
+    <section>
+      <div class="card">
+        <h2>
+          Multi-Agent Pipeline Trace
+          <span id="runBadge" class="subtitle">Idle</span>
+        </h2>
+        <div id="agentFeed" class="agent-feed">
+          <div class="subtitle">Upload your Color Sheet &amp; Lineart on the left (or click <strong>Load Local Sample</strong> if available), describe key scene details, and click <strong>Generate 2D Colored Characters</strong>.</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>
+          2D Compositing Output (Pure 2D Vector SVG &amp; Transparent 2D PNG)
+          <button id="refreshOutputsBtn" class="small">Saved Files</button>
+        </h2>
+        <div id="resultsGrid" class="results-grid">
+          <div class="subtitle">Your transparent 2D colored characters will appear here at your exact target resolution — zero realistic photos.</div>
+        </div>
+        <div id="savedOutputsBox" style="margin-top:14px;display:none"></div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const state = {
+      localSample: null,
+      colorRef: null,      // { kind: "local"|"upload", id?, filename, previewUrl, dataUri? }
+      lineart: null,       // { kind: "local"|"upload", id?, filename, previewUrl, dataUri? }
+      styleGuides: [],     // array of { kind, id?, filename, previewUrl, dataUri? }
+      running: false,
+    };
+
+    const $ = (id) => document.getElementById(id);
+
+    function escapeHtml(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function updateKeyPill(config, verified) {
+      const el = $("keyStatus");
+      if (!config.hasApiKey) {
+        el.className = "pill warn";
+        el.textContent = "Espresso Key: Not Set";
+      } else if (verified === false) {
+        el.className = "pill err";
+        el.textContent = `Key Invalid (${config.maskedKey})`;
+      } else {
+        el.className = "pill ok";
+        el.textContent = verified === true ? `Key Verified (${config.maskedKey})` : `Key Loaded (${config.maskedKey})`;
+      }
+
+      const v = config.vision || {};
+      const active = [];
+      if (v.gemini?.configured) active.push(`Gemini (${v.gemini.maskedKey})`);
+      if (v.openai?.configured) active.push(`OpenAI (${v.openai.maskedKey})`);
+      $("visionStatusMsg").textContent = active.length
+        ? `Vision configured: ${active.join(" · ")}`
+        : "Optional: no Vision key set yet (manual scene fields work without any extra key).";
+    }
+
+    function readFileAsDataUri(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve({ kind: "upload", filename: file.name, previewUrl: reader.result, dataUri: reader.result });
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function renderSlots() {
+      const renderOne = (slotObj, boxEl, clearBtn, emptyText) => {
+        if (slotObj) {
+          boxEl.innerHTML = `<img src="${slotObj.previewUrl}" alt="${escapeHtml(slotObj.filename)}" />`;
+          clearBtn.style.display = "inline-block";
+        } else {
+          boxEl.innerHTML = `<div class="slot-empty">${emptyText}</div>`;
+          clearBtn.style.display = "none";
+        }
+      };
+
+      renderOne(state.colorRef, $("colorPreviewBox"), $("clearColorBtn"), "Drop or click to upload<br/>Color Sheet (PNG/JPG)");
+      renderOne(state.lineart, $("lineartPreviewBox"), $("clearLineartBtn"), "Drop or click to upload<br/>Rough Lineart (PNG/JPG)");
+
+      const gList = $("guideList");
+      gList.innerHTML = "";
+      state.styleGuides.forEach((g, idx) => {
+        const chip = document.createElement("span");
+        chip.className = "guide-chip";
+        chip.innerHTML = `<span>${escapeHtml(g.filename)}</span><button type="button" title="Remove">&times;</button>`;
+        chip.querySelector("button").onclick = () => {
+          state.styleGuides.splice(idx, 1);
+          renderSlots();
+        };
+        gList.appendChild(chip);
+      });
+    }
+
+    function wireDropSlot(dropEl, boxEl, inputEl, onFile) {
+      boxEl.onclick = () => inputEl.click();
+      inputEl.onchange = async (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        onFile(await readFileAsDataUri(file));
+        inputEl.value = "";
+      };
+      ["dragenter", "dragover"].forEach((ev) =>
+        dropEl.addEventListener(ev, (e) => {
+          e.preventDefault();
+          dropEl.classList.add("dragover");
+        })
+      );
+      ["dragleave", "drop"].forEach((ev) =>
+        dropEl.addEventListener(ev, (e) => {
+          e.preventDefault();
+          dropEl.classList.remove("dragover");
+        })
+      );
+      dropEl.addEventListener("drop", async (e) => {
+        const file = e.dataTransfer?.files?.[0];
+        if (file && file.type.startsWith("image/")) {
+          onFile(await readFileAsDataUri(file));
+        }
+      });
+    }
+
+    wireDropSlot($("colorDrop"), $("colorPreviewBox"), $("colorFileInput"), (obj) => {
+      state.colorRef = obj;
+      renderSlots();
+    });
+    wireDropSlot($("lineartDrop"), $("lineartPreviewBox"), $("lineartFileInput"), (obj) => {
+      state.lineart = obj;
+      renderSlots();
+    });
+
+    $("clearColorBtn").onclick = () => { state.colorRef = null; renderSlots(); };
+    $("clearLineartBtn").onclick = () => { state.lineart = null; renderSlots(); };
+
+    $("addGuideBtn").onclick = () => $("guideFileInput").click();
+    $("guideFileInput").onchange = async (e) => {
+      for (const file of Array.from(e.target.files || [])) {
+        state.styleGuides.push(await readFileAsDataUri(file));
+      }
+      e.target.value = "";
+      renderSlots();
+    };
+
+    document.querySelectorAll(".chip[data-w]").forEach((btn) => {
+      btn.onclick = () => {
+        $("targetWidth").value = btn.dataset.w;
+        $("targetHeight").value = btn.dataset.h;
+        document.querySelectorAll(".chip[data-w]").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+      };
+    });
+
+    function serializeImageRef(slot) {
+      if (!slot) return null;
+      if (slot.kind === "local") return slot.id;
+      return { filename: slot.filename, dataUri: slot.dataUri };
+    }
+
+    function getRequestPayload() {
+      return {
+        mode: $("modeSelect").value,
+        colorRef: state.colorRef?.kind === "local" ? state.colorRef.id : "",
+        customColorRef: state.colorRef?.kind === "upload" ? { filename: state.colorRef.filename, dataUri: state.colorRef.dataUri } : null,
+        lineart: state.lineart?.kind === "local" ? state.lineart.id : "",
+        customLineart: state.lineart?.kind === "upload" ? { filename: state.lineart.filename, dataUri: state.lineart.dataUri } : null,
+        styleGuides: state.styleGuides.map(serializeImageRef).filter(Boolean),
+        sceneAction: $("sceneActionInput").value.trim(),
+        keyDetails: $("keyDetailsInput").value.trim(),
+        styleNotes: $("styleNotesInput").value.trim(),
+        targetWidth: Number($("targetWidth").value) || 1920,
+        targetHeight: Number($("targetHeight").value) || 1080,
+        paddingPct: Number($("paddingPct").value) || 0,
+        useVisionAutoDescribe: $("autoRunVisionCheck").checked,
+        visionProvider: $("visionProviderSelect").value,
+        autoPrompt: true,
+      };
+    }
+
+    /**
+     * Pure 2D SVG -> Transparent PNG rasterizer (runs cleanly in browser canvas at exact WxH,
+     * zero realistic photos, pure crisp 2D vector art!).
+     */
+    async function exportSvgAsTransparentPng(svgString, width, height, filename) {
+      const blob = new Blob([svgString], { type: "image/svg+xml;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      try {
+        const img = await new Promise((resolve, reject) => {
+          const i = new Image();
+          i.onload = () => resolve(i);
+          i.onerror = () => reject(new Error("Could not rasterize SVG in canvas"));
+          i.src = url;
+        });
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext("2d");
+        ctx.clearRect(0, 0, width, height);
+        ctx.drawImage(img, 0, 0, width, height);
+        const pngUrl = canvas.toDataURL("image/png");
+        const a = document.createElement("a");
+        a.href = pngUrl;
+        a.download = filename;
+        a.click();
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+    }
+
+    function downloadTextFile(content, filename, mime) {
+      const blob = new Blob([content], { type: mime });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    $("loadSampleBtn").onclick = () => {
+      if (!state.localSample?.available) return;
+      const assets = state.localSample.assets;
+      const sample = state.localSample.sample;
+      const findA = (id) => assets.find((a) => a.id === id);
+
+      const c = findA(sample.colorRef);
+      const l = findA(sample.lineart);
+      state.colorRef = c ? { kind: "local", id: c.id, filename: c.filename, previewUrl: c.url } : null;
+      state.lineart = l ? { kind: "local", id: l.id, filename: l.filename, previewUrl: l.url } : null;
+      state.styleGuides = [];
+
+      $("sceneActionInput").value = sample.sceneAction;
+      $("keyDetailsInput").value = sample.keyDetails;
+      $("styleNotesInput").value = sample.styleNotes;
+      renderSlots();
+    };
+
+    $("saveKeyBtn").onclick = async () => {
+      const apiKey = $("apiKeyInput").value.trim();
+      if (!apiKey) return alert("Paste your F13 ESPRESSO_API_KEY first.");
+      $("saveKeyBtn").disabled = true;
+      try {
+        const res = await fetch("/api/key", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ apiKey, persist: $("persistKey").checked, verify: true }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Failed to set key");
+        $("apiKeyInput").value = "";
+        updateKeyPill(data.config, Boolean(data.verification?.ok));
+      } catch (err) {
+        alert(err.message);
+      } finally {
+        $("saveKeyBtn").disabled = false;
+      }
+    };
+
+    $("saveVisionKeyBtn").onclick = async () => {
+      const apiKey = $("visionKeyInput").value.trim();
+      const provider = $("visionProviderSelect").value;
+      if (!apiKey) return alert("Paste your Gemini or OpenAI API key first.");
+      const res = await fetch("/api/vision-key", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ provider, apiKey, persist: $("persistKey").checked }),
+      });
+      const data = await res.json();
+      if (!res.ok) return alert(data.error || "Failed");
+      $("visionKeyInput").value = "";
+      updateKeyPill(data.config);
+    };
+
+    $("visionAnalyzeBtn").onclick = async () => {
+      if (!state.colorRef && !state.lineart) return alert("Upload your Color Sheet and/or Lineart first.");
+      const btn = $("visionAnalyzeBtn");
+      btn.disabled = true;
+      btn.textContent = "Analyzing...";
+      try {
+        const payload = getRequestPayload();
+        const res = await fetch("/api/analyze-scene", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            provider: "auto",
+            colorRef: payload.colorRef,
+            customColorRef: payload.customColorRef,
+            lineart: payload.lineart,
+            customLineart: payload.customLineart,
+            styleGuides: payload.styleGuides,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Vision analysis failed");
+        $("sceneActionInput").value = data.analysis.sceneAction || "";
+        $("keyDetailsInput").value = data.analysis.keyDetails || "";
+        if (data.analysis.styleNotes) $("styleNotesInput").value = data.analysis.styleNotes;
+        appendStep({
+          agent: "vision-scene-analyst",
+          status: "done",
+          message: `Auto-filled Scene Action & Key Details via ${data.analysis.provider}/${data.analysis.model}.`,
+          data: data.analysis,
+        });
+      } catch (err) {
+        alert(err.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Auto-Describe (Vision AI)";
+      }
+    };
+
+    $("previewBoardBtn").onclick = async () => {
+      if (!state.colorRef || !state.lineart) {
+        return alert("Upload or select both a Color Reference and a Lineart Frame first.");
+      }
+      const btn = $("previewBoardBtn");
+      btn.disabled = true;
+      btn.textContent = "Stitching...";
+      try {
+        const res = await fetch("/api/preview-composite", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(getRequestPayload()),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Preview failed");
+        $("boardPreviewBox").style.display = "block";
+        $("boardPreviewImg").src = data.board.url + "?t=" + Date.now();
+        $("boardPreviewPrompt").textContent = data.prompt;
+      } catch (err) {
+        alert(err.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Preview Combined Board";
+      }
+    };
+
+    function appendStep(step) {
+      const feed = $("agentFeed");
+      const div = document.createElement("div");
+      div.className = "step";
+      const thumb = step.data?.boardUrl
+        ? `<img src="${step.data.boardUrl}" class="board-thumb" alt="Composite board" />`
+        : "";
+      div.innerHTML = `
+        <div class="step-head">
+          <span class="agent-tag">${escapeHtml(step.agent)}${step.taskId ? ` · ${escapeHtml(step.taskId)}` : ""}</span>
+          <span class="status-dot ${escapeHtml(step.status || "done")}">${escapeHtml(step.status || "info")}</span>
+        </div>
+        <div>${escapeHtml(step.message)}</div>
+        ${thumb}
+        ${
+          step.data
+            ? `<details style="margin-top:5px"><summary>Details</summary><pre>${escapeHtml(
+                JSON.stringify(step.data, null, 2)
+              )}</pre></details>`
+            : ""
+        }
+      `;
+      feed.appendChild(div);
+      feed.scrollTop = feed.scrollHeight;
+    }
+
+    function appendTaskResult(item) {
+      const grid = $("resultsGrid");
+      const card = document.createElement("div");
+      card.className = "result-card";
+
+      if (!item.ok) {
+        card.innerHTML = `
+          <div class="result-head">
+            <strong>${escapeHtml(item.title)}</strong>
+            <span class="pill err">HTTP ${escapeHtml(item.error?.status || "ERR")}</span>
+          </div>
+          <div class="result-body">
+            <div style="color:#b91c1c;margin-bottom:8px">${escapeHtml(item.error?.message)}</div>
+            <pre>${escapeHtml(JSON.stringify(item.error, null, 2))}</pre>
+          </div>
+        `;
+        grid.appendChild(card);
+        return;
+      }
+
+      const { width, height, sourceWidth, sourceHeight } = item.resolution;
+      const fills = item.qa?.fills || [];
+      let cropMode = "framed"; // "framed" | "tight"
+      let bgMode = "checker";  // "checker" | "white" | "dark"
+
+      card.innerHTML = `
+        <div class="result-head">
+          <div>
+            <strong>${escapeHtml(item.title)}</strong>
+            <div class="subtitle">${(item.latencyMs / 1000).toFixed(1)}s · Pure 2D Vector (${item.qa?.componentCount || 0} layers) · Framed ${width}×${height} / Tight ${sourceWidth}×${sourceHeight}</div>
+          </div>
+          <div class="tab-group framing-tabs">
+            <button type="button" class="active" data-crop="framed">Framed ${width}×${height}</button>
+            <button type="button" data-crop="tight">Tight Crop (${sourceWidth}×${sourceHeight})</button>
+          </div>
+        </div>
+
+        <div class="canvas-stage checker-light">
+          <div class="frame-box">
+            <div class="svg-layer">${item.framedSvg}</div>
+            ${
+              item.lineartOverlaySrc
+                ? `<img class="lineart-overlay" src="${item.lineartOverlaySrc}" style="opacity:0;display:none" alt="Lineart multiply overlay" />`
+                : ""
+            }
+          </div>
+        </div>
+
+        <div class="result-body">
+          <div class="row" style="margin-top:0;justify-content:space-between">
+            <div class="row" style="margin-top:0">
+              ${
+                item.lineartOverlaySrc
+                  ? `<label class="inline"><input type="checkbox" class="lineart-toggle" /> Overlay Lineart (Multiply)</label>
+                     <input type="range" min="10" max="100" value="45" class="lineart-slider" style="width:110px;display:none" />`
+                  : ""
+              }
+              <button type="button" class="small bg-cycle">BG: Checkerboard</button>
+            </div>
+            <div class="row" style="margin-top:0">
+              <button type="button" class="small primary dl-svg-btn">Download 2D SVG (${width}×${height})</button>
+              <button type="button" class="small accent dl-png-btn">Download 2D PNG (${width}×${height})</button>
+              ${item.boardUrl ? `<a href="${item.boardUrl}" target="_blank" class="pill">Sent Board</a>` : ""}
+            </div>
+          </div>
+
+          ${
+            fills.length
+              ? `<div class="swatches" title="Extracted flat 2D palette">${fills
+                  .slice(0, 28)
+                  .map((hex) => `<span class="swatch" style="background:${escapeHtml(hex)}" title="${escapeHtml(hex)}"></span>`)
+                  .join("")}</div>`
+              : ""
+          }
+
+          <ul class="qa-list">
+            ${(item.qa?.checks || [])
+              .map(
+                (c) => `<li>
+                  <span><strong>${escapeHtml(c.name)}</strong>: <span class="subtitle">${escapeHtml(c.detail)}</span></span>
+                  <span class="qa-${c.status}">${c.status.toUpperCase()}</span>
+                </li>`
+              )
+              .join("")}
+          </ul>
+
+          <details style="margin-top:8px">
+            <summary>Prompt &amp; Raw 2D SVG</summary>
+            <pre>${escapeHtml(item.prompt)}</pre>
+            <pre>${escapeHtml(item.framedSvg.slice(0, 4000))}${item.framedSvg.length > 4000 ? "\n... (truncated)" : ""}</pre>
+          </details>
+        </div>
+      `;
+
+      const svgLayer = card.querySelector(".svg-layer");
+      const stage = card.querySelector(".canvas-stage");
+      const dlSvgBtn = card.querySelector(".dl-svg-btn");
+      const dlPngBtn = card.querySelector(".dl-png-btn");
+      const bgBtn = card.querySelector(".bg-cycle");
+
+      const updateExportLabels = () => {
+        if (cropMode === "framed") {
+          svgLayer.innerHTML = item.framedSvg;
+          dlSvgBtn.textContent = `Download 2D SVG (${width}×${height})`;
+          dlPngBtn.textContent = `Download 2D PNG (${width}×${height})`;
+        } else {
+          svgLayer.innerHTML = item.tightSvg;
+          dlSvgBtn.textContent = `Download Tight SVG (${sourceWidth}×${sourceHeight})`;
+          dlPngBtn.textContent = `Download Tight PNG (${sourceWidth}×${sourceHeight})`;
+        }
+      };
+
+      card.querySelectorAll(".framing-tabs button").forEach((btn) => {
+        btn.onclick = () => {
+          card.querySelectorAll(".framing-tabs button").forEach((b) => b.classList.remove("active"));
+          btn.classList.add("active");
+          cropMode = btn.dataset.crop;
+          updateExportLabels();
+        };
+      });
+
+      dlSvgBtn.onclick = () => {
+        const svg = cropMode === "framed" ? item.framedSvg : item.tightSvg;
+        const fname = cropMode === "framed" ? item.saved.framedSvgFile : item.saved.tightSvgFile;
+        downloadTextFile(svg, fname, "image/svg+xml;charset=utf-8");
+      };
+
+      dlPngBtn.onclick = async () => {
+        const svg = cropMode === "framed" ? item.framedSvg : item.tightSvg;
+        const w = cropMode === "framed" ? width : sourceWidth;
+        const h = cropMode === "framed" ? height : sourceHeight;
+        const fname = `${item.taskId}-2d-${w}x${h}.png`;
+        await exportSvgAsTransparentPng(svg, w, h, fname);
+      };
+
+      const lineToggle = card.querySelector(".lineart-toggle");
+      const lineSlider = card.querySelector(".lineart-slider");
+      const lineImg = card.querySelector(".lineart-overlay");
+      if (lineToggle && lineImg) {
+        lineToggle.onchange = () => {
+          lineImg.style.display = lineToggle.checked ? "block" : "none";
+          lineImg.style.opacity = String(Number(lineSlider.value) / 100);
+          lineSlider.style.display = lineToggle.checked ? "inline-block" : "none";
+        };
+        lineSlider.oninput = () => {
+          lineImg.style.opacity = String(Number(lineSlider.value) / 100);
+        };
+      }
+
+      bgBtn.onclick = () => {
+        if (bgMode === "checker") {
+          bgMode = "white";
+          stage.classList.remove("checker-light");
+          stage.style.background = "#ffffff";
+          bgBtn.textContent = "BG: White";
+        } else if (bgMode === "white") {
+          bgMode = "dark";
+          stage.classList.remove("checker-light");
+          stage.style.background = "#1e293b";
+          bgBtn.textContent = "BG: Dark";
+        } else {
+          bgMode = "checker";
+          stage.style.background = "";
+          stage.classList.add("checker-light");
+          bgBtn.textContent = "BG: Checkerboard";
+        }
+      };
+
+      grid.appendChild(card);
+    }
+
+    $("runBtn").onclick = async () => {
+      if (state.running) return;
+      if (!state.lineart && !state.colorRef) {
+        return alert("Upload at least your Lineart Frame (and Color Reference sheet) first.");
+      }
+
+      state.running = true;
+      $("runBtn").disabled = true;
+      $("runBadge").textContent = "Running multi-agent 2D pipeline (up to 300s)...";
+      $("agentFeed").innerHTML = "";
+      $("resultsGrid").innerHTML = "";
+
+      try {
+        const res = await fetch("/api/run", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
+          body: JSON.stringify(getRequestPayload()),
+        });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({ error: `HTTP ${res.status}` }));
+          throw new Error(err.error || `HTTP ${res.status}`);
+        }
+
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = "";
+
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const frames = buffer.split("\n\n");
+          buffer = frames.pop() || "";
+
+          for (const frame of frames) {
+            if (!frame.trim() || frame.startsWith(":")) continue;
+            let eventType = "message";
+            let dataLine = "";
+            for (const line of frame.split("\n")) {
+              if (line.startsWith("event:")) eventType = line.slice(6).trim();
+              if (line.startsWith("data:")) dataLine += line.slice(5).trim();
+            }
+            if (!dataLine) continue;
+            const payload = JSON.parse(dataLine);
+            if (eventType === "agent_step") appendStep(payload);
+            if (eventType === "task_result") appendTaskResult(payload);
+            if (eventType === "run_complete") {
+              $("runBadge").textContent = `Done: ${payload.succeeded}/${payload.totalTasks} succeeded`;
+            }
+            if (eventType === "run_error") {
+              appendStep({ agent: "system", status: "error", message: payload.message });
+              $("runBadge").textContent = "Failed";
+            }
+          }
+        }
+      } catch (err) {
+        appendStep({ agent: "system", status: "error", message: err.message });
+        $("runBadge").textContent = "Error";
+      } finally {
+        state.running = false;
+        $("runBtn").disabled = false;
+      }
+    };
+
+    $("refreshOutputsBtn").onclick = async () => {
+      const box = $("savedOutputsBox");
+      if (box.style.display === "block") {
+        box.style.display = "none";
+        return;
+      }
+      const data = await fetch("/api/outputs").then((r) => r.json());
+      box.style.display = "block";
+      if (!data.outputs?.length) {
+        box.innerHTML = `<div class="subtitle">No files saved in <code>outputs/</code> yet.</div>`;
+        return;
+      }
+      box.innerHTML = `
+        <div class="subtitle" style="margin-bottom:6px">Saved in <code>outputs/</code>:</div>
+        <div style="display:flex;flex-wrap:wrap;gap:8px">
+          ${data.outputs
+            .map((o) => `<a href="${o.url}" target="_blank" class="pill">${escapeHtml(o.filename)} (${(o.sizeBytes / 1024).toFixed(1)} KB)</a>`)
+            .join("")}
+        </div>
+      `;
+    };
+
+    async function init() {
+      const status = await fetch("/api/status").then((r) => r.json());
+      updateKeyPill(status.config);
+      state.localSample = status.localSample;
+      if (status.localSample?.available) {
+        $("loadSampleBtn").style.display = "inline-block";
+      }
+      renderSlots();
+    }
+
+    init();
+  </script>
+</body>
+</html>
